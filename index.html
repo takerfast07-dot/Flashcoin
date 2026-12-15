@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en" data-host-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0f13">
+<title>flashchain — flash BTC simulator</title>
+<meta name="description" content="A browser-only Bitcoin explorer demo. Send coins, watch them confirm, then watch the wallet double-spend the same input back to itself.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="flashchain — flash BTC simulator">
+<meta property="og:description" content="Send fake BTC, watch it confirm, watch it evaporate. Pure client-side demo.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f7931a'/%3E%3Ctext x='16' y='23' font-size='19' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23111316'%3EB%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --host-bg:#0d0f13; --host-fg:#e9ecf2; --host-fg-muted:#868e9e;
+    --host-card:#14171d; --host-card-fg:#e9ecf2; --host-input:#0f1216;
+    --host-muted:#1c2028; --host-border:#262b34; --host-border-hover:#3a414d;
+    --host-primary:#f7931a; --host-secondary:#1c2028; --host-secondary-fg:#e9ecf2;
+    --host-success:#2ecc71; --host-error:#ff5a5a;
+    --accent:#f7931a; --accent-txt:#d0820f; --ok:var(--host-success); --bad:var(--host-error);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--host-bg);color:var(--host-fg);
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+    -webkit-text-size-adjust:100%}
+  .wrap{width:700px;max-width:100%;margin:0 auto;padding:16px 16px 32px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 12px;border:1px solid var(--host-border);border-radius:12px;
+    background:var(--host-card)}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:500;letter-spacing:-.01em}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none;
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+  .net{font:11px/1 var(--mono);color:var(--host-fg-muted);border:1px solid var(--host-border);
+    padding:4px 6px;border-radius:5px;white-space:nowrap}
+  .stats{font:11px/1.4 var(--mono);color:var(--host-fg-muted);text-align:right;white-space:nowrap}
+  .stats b{color:var(--host-fg);font-weight:500}
+  .tabs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+  .tab{padding:7px 13px;border-radius:7px;border:1px solid var(--host-border);
+    background:var(--host-card);color:var(--host-fg-muted);font-size:13px;cursor:pointer;
+    user-select:none}
+  .tab:hover{border-color:var(--host-border-hover);color:var(--host-fg)}
+  .tab.on{background:var(--accent);border-color:var(--accent);color:#111316;font-weight:500}
+  .card{background:var(--host-card);border:1px solid var(--host-border);border-radius:12px;
+    padding:14px;margin-bottom:10px}
+  .card.tight{padding:10px 12px}
+  .h{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--host-fg-muted);
+    margin:0 0 8px;font-weight:500}
+  .bal{font:500 30px/1.1 var(--mono);letter-spacing:-.02em;word-break:break-all}
+  .bal small{font-size:15px;color:var(--host-fg-muted);font-weight:400;margin-left:6px}
+  .sub{font:12px/1.5 var(--mono);color:var(--host-fg-muted);margin-top:6px;word-break:break-word}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;
+    border-bottom:1px solid var(--host-border);font-size:13px;min-width:0}
+  .row:last-child{border-bottom:0}
+  .row .k{color:var(--host-fg-muted);flex:none}
+  .mono{font-family:var(--mono);font-size:12px;min-width:0}
+  .trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .link{color:var(--accent-txt);cursor:pointer;text-decoration:none}
+  .link:hover{text-decoration:underline}
+  label{display:block;font-size:12px;color:var(--host-fg-muted);margin:0 0 5px}
+  input,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--host-border);
+    background:var(--host-input);color:var(--host-fg);font:13px var(--mono);outline:none;
+    font-size:16px}
+  @media (min-width:721px){ input,select{font-size:13px} }
+  input:focus,select:focus{border-color:var(--host-border-hover)}
+  select{font-family:inherit}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;
+    padding:11px 14px;border-radius:9px;border:1px solid var(--accent);background:var(--accent);
+    color:#111316;font-size:13px;font-weight:500;cursor:pointer;margin-top:12px;
+    font-family:inherit}
+  .btn:hover{filter:brightness(1.07)}
+  .btn.ghost{background:var(--host-card);border-color:var(--host-border);color:var(--host-fg)}
+  .btn.ghost:hover{border-color:var(--host-border-hover);filter:none}
+  .btn.sm{width:auto;padding:7px 11px;font-size:12px;margin:0}
+  .pill{display:inline-block;font:11px/1 var(--mono);padding:4px 7px;border-radius:5px;
+    border:1px solid var(--host-border);color:var(--host-fg-muted);text-transform:uppercase;
+    letter-spacing:.05em;white-space:nowrap}
+  .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+  .pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+  .pill.warn{color:var(--accent-txt);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+  .bar{height:4px;border-radius:3px;background:var(--host-muted);overflow:hidden;margin:10px 0 6px}
+  .bar i{display:block;height:100%;background:var(--accent);transition:width .9s linear}
+  .toasts{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+  .toast{font-size:12.5px;padding:9px 11px;border-radius:8px;border:1px solid var(--host-border);
+    background:var(--host-muted);color:var(--host-fg);animation:in .18s ease}
+  .toast.bad{border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+  .toast.ok{border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+  @keyframes in{from{opacity:0;transform:translateY(-3px)}to{opacity:1}}
+  .empty{padding:18px 0;text-align:center;color:var(--host-fg-muted);font-size:12.5px}
+  .foot{margin-top:12px;font-size:12px;color:var(--host-fg-muted);line-height:1.6}
+  .foot b{color:var(--host-fg);font-weight:500}
+  .badge-in{color:var(--ok)}.badge-out{color:var(--bad)}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+  .kv .k{color:var(--host-fg-muted)}
+  .kv .v{font-family:var(--mono);font-size:12px;word-break:break-all;min-width:0}
+  .back{font-size:12px;color:var(--host-fg-muted);cursor:pointer;margin-bottom:10px;
+    display:inline-block}
+  .back:hover{color:var(--host-fg)}
+  .searchbar{display:flex;gap:8px}
+  .searchbar input{flex:1;min-width:0}
+  .searchbar .btn{width:auto;margin:0;padding:10px 16px}
+  .toolbar{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}
+  .srcbox{width:100%;min-height:240px;margin-top:10px;padding:10px;border-radius:8px;
+    border:1px solid var(--host-border);background:var(--host-input);color:var(--host-fg);
+    font:11px/1.5 var(--mono);resize:vertical}
+  .srcbox[hidden]{display:none}
+
+  @media (max-width:720px){
+    .wrap{padding:10px 10px 28px}
+    .top{flex-direction:column;align-items:flex-start;gap:8px}
+    .stats{text-align:left}
+    .grid2{grid-template-columns:1fr}
+    .kv{grid-template-columns:104px 1fr}
+    .bal{font-size:25px}
+    .searchbar{flex-direction:column}
+    .searchbar .btn{width:100%}
+    .tabs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;
+      scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{flex:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="dot"></span>flashchain <span class="net">regtest-sim</span></div>
+    <div class="stats">height <b id="hstat">—</b><br>mempool <b id="mstat">—</b> tx</div>
+  </div>
+  <div class="toolbar">
+    <button class="btn ghost sm" data-act="dl">Download .html</button>
+    <button class="btn ghost sm" data-act="src">Show source</button>
+    <button class="btn ghost sm" data-act="reset" style="margin-left:auto">Reset chain</button>
+  </div>
+  <div id="toasts" class="toasts"></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="app"></div>
+  <textarea id="srcbox" class="srcbox" readonly hidden spellcheck="false"></textarea>
+  <div class="foot">
+    <b>How the flash works.</b> Coins land, a block confirms them, then the wallet double-spends the
+    same UTXO back to itself. The recipient's balance drops to zero and the explorer flags the
+    original transaction as replaced. Nothing here touches the real chain — it is a simulation
+    running entirely in the page.
+  </div>
+</div>
+
+<script id="appsrc">
+(() => {
+  const LS = 'flashchain.v2';
+  const $ = s => document.querySelector(s);
+  const rnd = n => Math.floor(Math.random() * n);
+  const hex = n => Array.from({length:n}, () => '0123456789abcdef'[rnd(16)]).join('');
+  const txid = () => hex(64);
+  const mkaddr = () => 'bc1q' + hex(38);
+  const now = () => Date.now();
+  const BTC = 1e8;
+  const fmt = s => (s / BTC).toFixed(8).replace(/0+$/,'').replace(/\.$/,'') || '0';
+  const sat = s => s.toLocaleString('en-US');
+  const ago = t => { const d = Math.floor((now()-t)/1000);
+    if (d < 60) return d + 's'; if (d < 3600) return Math.floor(d/60) + 'm';
+    return Math.floor(d/3600) + 'h'; };
+  const dur = s => { s = Math.max(0, Math.ceil(s));
+    return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+
+  let S = load();
+
+  function genesis(){
+    const s = { height: 840000, blocks: [], mempool: [], utxos: [], txs: {}, addrs: [],
+      view: 'wallet', arg: null, form: { amount:'', to:'', rate:'12', dur:'60' } };
+    s.addrs.push(mkaddr());
+    [0.42, 0.185, 0.06].forEach(v => s.utxos.push(
+      { id: 'u' + hex(10), addr: s.addrs[0], value: Math.round(v*BTC), spentBy: null }));
+    for (let i = 1; i <= 12; i++) s.blocks.push(makeBlock(840000 + i, (13 - i) * 9));
+    s.height = 840012;
+    return s;
+  }
+
+  function makeBlock(h, agoMin){
+    const b = { h, hash: hex(64), time: now() - agoMin*60000, nonce: rnd(4e9), txs: [], size: 0 };
+    const n = 2 + rnd(6);
+    for (let i = 0; i < n; i++) b.txs.push(noiseTx(b.time));
+    b.size = 620000 + rnd(420000);
+    return b;
+  }
+
+  function noiseTx(t){
+    const id = txid();
+    const nOut = 1 + rnd(3);
+    S.txs[id] = { txid: id, time: t || now(),
+      inputs: Array.from({length:1+rnd(3)}, () => ({ prev: hex(64), n: rnd(4) })),
+      outputs: Array.from({length:nOut}, () => ({ addr: mkaddr(), value: 15000 + rnd(9000000) })),
+      fee: 250 + rnd(9000), vsize: 140 + rnd(380), status: 'confirmed' };
+    return id;
+  }
+
+  function save(){ try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e){} }
+  function load(){
+    try { const r = localStorage.getItem(LS);
+      if (r) { const s = JSON.parse(r); if (s && s.addrs) return s; } } catch(e){}
+    return genesis();
+  }
+
+  const spent = u => u.spentBy && S.txs[u.spentBy] && S.txs[u.spentBy].status !== 'replaced';
+  const balance = () => S.utxos.filter(u => !spent(u)).reduce((a,u) => a + u.value, 0);
+  const addrBal = a => S.utxos.filter(u => u.addr === a && !spent(u))
+    .reduce((x,u) => x + u.value, 0);
+  const fr = id => { const t = S.txs[id]; return t ? t.fee / t.vsize : 0; };
+
+  function toast(msg, kind){
+    const el = document.createElement('div');
+    el.className = 'toast' + (kind ? ' ' + kind : '');
+    el.textContent = msg;
+    $('#toasts').prepend(el);
+    setTimeout(() => el.remove(), 6000);
+  }
+
+  function go(view, arg){ S.view = view; S.arg = arg || null; render(); window.scrollTo(0,0); }
+
+  function send(){
+    const amt = Math.round(parseFloat(S.form.amount || '0') * BTC);
+    const to = (S.form.to || '').trim();
+    const rate = Math.max(1, parseInt(S.form.rate) || 12);
+    const flashDur = parseInt(S.form.dur) || 60;
+
+    if (!amt || amt < 1000) return toast('Enter an amount of at least 0.00001 BTC', 'bad');
+    if (!/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{20,}$/.test(to))
+      return toast('Recipient is not a valid address', 'bad');
+    if (amt > balance()) return toast('Insufficient funds', 'bad');
+
+    const u = S.utxos.filter(x => !spent(x) && x.value >= amt).sort((a,b) => b.value - a.value)[0];
+    if (!u) return toast('No single UTXO covers that amount', 'bad');
+
+    const vsize = 141;
+    const fee = Math.max(180, rate * vsize);
+    const change = u.value - amt - fee;
+    if (change < 0) return toast('Not enough after fee — lower the amount', 'bad');
+
+    const id = txid();
+    const outs = [{ addr: to, value: amt }];
+    if (change > 546) outs.push({ addr: S.addrs[0], value: change });
+
+    S.txs[id] = { txid: id, time: now(), inputs: [{ prev: u.id, n: 0 }], outputs: outs,
+      fee, vsize, status: 'pending', user: true, flash: true, flashDur, replaceAt: null };
+    u.spentBy = id;
+    S.mempool.push(id);
+    S.form.amount = '';
+    toast('Broadcast ' + fmt(amt) + ' BTC — fee ' + sat(fee) + ' sat', 'ok');
+    go('tx', id);
+  }
+
+  function mine(){
+    if (!S.mempool.length && Math.random() > 0.3) return;
+    const pool = S.mempool.slice();
+    const user = pool.filter(i => S.txs[i].user);
+    const rest = pool.filter(i => !S.txs[i].user).sort((a,b) => fr(b) - fr(a));
+    const ids = [...user.slice(0,4), ...rest.slice(0, 2 + rnd(7))];
+
+    const b = { h: S.height + 1, hash: hex(64), time: now(), nonce: rnd(4e9), txs: [], size: 0 };
+    ids.forEach(id => {
+      S.mempool.splice(S.mempool.indexOf(id), 1);
+      confirmTx(id, b.h);
+      b.txs.push(id);
+    });
+    b.size = 400000 + rnd(600000);
+    S.height = b.h;
+    S.blocks.push(b);
+    if (S.blocks.length > 220) S.blocks.shift();
+
+    ids.filter(i => S.txs[i].flash && !S.txs[i].replaceAt).forEach(id => {
+      S.txs[id].replaceAt = now() + S.txs[id].flashDur * 1000;
+      toast('Confirmed in block ' + b.h + ' — now watch it evaporate', 'ok');
+    });
+    save();
+    if (['blocks','mempool','wallet','block','tx','addr'].includes(S.view)) render();
+  }
+
+  function confirmTx(id, h){
+    const t = S.txs[id];
+    t.status = 'confirmed'; t.time = now(); t.block = h;
+    t.outputs.forEach(o => S.utxos.push(
+      { id: 'u' + hex(10), addr: o.addr, value: o.value, spentBy: null }));
+  }
+
+  function replace(origId){
+    const o = S.txs[origId];
+    if (!o || o.status !== 'confirmed' || o.replacedBy) return;
+    const input = o.inputs[0];
+    const u = S.utxos.find(x => x.id === input.prev);
+    const vsize = 141;
+    const fee = 900 + rnd(900);
+    const id = txid();
+    const value = u ? u.value : o.outputs.reduce((a,x) => a + x.value, 0) + o.fee;
+    S.txs[id] = { txid: id, time: now(), inputs: [{ prev: input.prev, n: 0 }],
+      outputs: [{ addr: S.addrs[0], value: value - fee }], fee, vsize,
+      status: 'pending', user: true, replacement: true, replaces: origId };
+    o.status = 'replaced'; o.replacedBy = id;
+    if (u) u.spentBy = id;
+    S.mempool.push(id);
+    toast('Double-spend fired — ' + fmt(value) + ' BTC pulled back', 'bad');
+    save();
+    render();
+  }
+
+  function noise(){
+    if (S.mempool.length > 55) return;
+    const id = noiseTx(now());
+    S.txs[id].status = 'pending';
+    S.mempool.push(id);
+    if (S.view === 'mempool') render();
+  }
+
+  function tick(){
+    const t = now();
+    Object.values(S.txs).forEach(x => {
+      if (x.status === 'confirmed' && x.flash && x.replaceAt && !x.replacedBy && t >= x.replaceAt)
+        replace(x.txid);
+    });
+    document.querySelectorAll('[data-until]').forEach(el => {
+      const left = Math.max(0, (+el.dataset.until - t) / 1000);
+      if (el.classList.contains('cd')) el.textContent = dur(left);
+      if (el.tagName === 'I') el.style.width = Math.min(100, left / 60 * 100) + '%';
+    });
+    const hs = $('#hstat'), ms = $('#mstat');
+    if (hs) hs.textContent = S.height.toLocaleString('en-US');
+    if (ms) ms.textContent = S.mempool.length;
+  }
+
+  const TABS = [['wallet','Wallet'],['mempool','Mempool'],['blocks','Blocks'],['explorer','Explorer']];
+
+  function render(){
+    $('#tabs').innerHTML = TABS.map(([v,l]) =>
+      `<div class="tab${S.view===v?' on':''}" data-act="tab" data-v="${v}">${l}</div>`).join('');
+
+    const app = $('#app');
+    if (S.view === 'tx') return void (app.innerHTML = txView(S.arg));
+    if (S.view === 'addr') return void (app.innerHTML = addrView(S.arg));
+    if (S.view === 'block') return void (app.innerHTML = blockView(S.arg));
+    if (S.view === 'mempool') return void (app.innerHTML = mempoolView());
+    if (S.view === 'blocks') return void (app.innerHTML = blocksView());
+    if (S.view === 'explorer') return void (app.innerHTML = explorerView());
+    app.innerHTML = walletView();
+    tick(); save();
+  }
+
+  function walletView(){
+    const b = balance();
+    const mine = Object.values(S.txs)
+      .filter(t => t.user || t.outputs.some(o => S.addrs.includes(o.addr)))
+      .sort((a,b) => b.time - a.time).slice(0, 12);
+    const list = mine.length ? mine.map(txRow).join('') :
+      '<div class="empty">No transactions yet</div>';
+
+    return `
+      <div class="card">
+        <div class="h">Spendable balance</div>
+        <div class="bal">${fmt(b)}<small>BTC</small></div>
+        <div class="sub">${sat(b)} sat · ${S.utxos.filter(u => !spent(u)).length} UTXO</div>
+        <div class="row" style="margin-top:10px;border-top:1px solid var(--host-border);border-bottom:0;padding-bottom:0">
+          <span class="k">Receive address</span>
+          <span class="mono trunc" style="max-width:340px">${S.addrs[0]}</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="h">Send</div>
+        <label>Amount (BTC)</label>
+        <input id="f-amount" value="${S.form.amount}" placeholder="0.00100000" inputmode="decimal">
+        <div style="height:10px"></div>
+        <label>Recipient</label>
+        <div style="display:flex;gap:8px">
+          <input id="f-to" value="${S.form.to}" placeholder="bc1q…">
+          <button class="btn ghost sm" data-act="rand" style="white-space:nowrap">Random</button>
+        </div>
+        <div style="height:10px"></div>
+        <div class="grid2">
+          <div>
+            <label>Fee rate (sat/vB)</label>
+            <select id="f-rate">
+              ${[5,12,28,60].map(r => `<option value="${r}"${S.form.rate==r?' selected':''}>${r}${r<10?' — slow':r<20?' — normal':r<40?' — fast':' — priority'}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label>Flash duration</label>
+            <select id="f-dur">
+              ${[30,60,120,300].map(d => `<option value="${d}"${S.form.dur==d?' selected':''}>${d<60?d+' seconds':d/60+' minute'+(d>60?'s':'')}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <button class="btn" data-act="send">Broadcast transaction</button>
+      </div>
+
+      <div class="card tight">
+        <div class="h" style="margin-bottom:4px">History</div>
+        ${list}
+      </div>`;
+  }
+
+  function txRow(t){
+    const isOut = t.user;
+    const val = t.user
+      ? t.outputs.find(o => !S.addrs.includes(o.addr))?.value || 0
+      : t.outputs.filter(o => S.addrs.includes(o.addr)).reduce((a,o) => a + o.value, 0);
+    const st = t.status === 'confirmed' ? (t.flash && !t.replacedBy ? 'warn' : 'ok')
+      : t.status === 'pending' ? '' : 'bad';
+    const label = t.status === 'replaced' ? 'Replaced' : t.status === 'confirmed'
+      ? (t.flash && !t.replacedBy ? 'Flash' : 'Confirmed') : 'Pending';
+    return `<div class="row" data-act="tx" data-id="${t.txid}" style="cursor:pointer">
+      <span class="mono trunc" style="max-width:260px">${t.txid}</span>
+      <span style="display:flex;gap:10px;align-items:center;white-space:nowrap;flex:none">
+        <span class="pill ${st}">${label}</span>
+        <span class="mono ${isOut?'badge-out':'badge-in'}">${isOut?'−':'+'}${fmt(val)}</span>
+      </span></div>`;
+  }
+
+  function mempoolView(){
+    const list = [...S.mempool].sort((a,b) => fr(b) - fr(a));
+    const rows = list.length ? list.map(id => {
+      const t = S.txs[id];
+      return `<div class="row" data-act="tx" data-id="${id}" style="cursor:pointer">
+        <span class="mono trunc" style="max-width:250px">${id}</span>
+        <span style="display:flex;gap:12px;white-space:nowrap">
+          <span class="mono">${fr(id).toFixed(1)} sat/vB</span>
+          <span class="mono" style="color:var(--host-fg-muted)">${t.vsize} vB</span>
+          <span class="mono" style="color:var(--host-fg-muted)">${ago(t.time)}</span>
+        </span></div>`;
+    }).join('') : '<div class="empty">Mempool is empty</div>';
+    return `<div class="card"><div class="h">Pending · ${S.mempool.length} tx · ${sat(S.mempool.reduce((a,i)=>a+S.txs[i].fee,0))} sat in fees</div>${rows}</div>`;
+  }
+
+  function blocksView(){
+    const rows = [...S.blocks].reverse().slice(0, 25).map(b => `
+      <div class="row" data-act="block" data-h="${b.h}" style="cursor:pointer">
+        <span style="display:flex;gap:10px;align-items:baseline">
+          <b class="mono">${b.h.toLocaleString('en-US')}</b>
+          <span class="mono trunc" style="max-width:200px;color:var(--host-fg-muted)">${b.hash}</span>
+        </span>
+        <span style="display:flex;gap:12px;white-space:nowrap">
+          <span class="mono" style="color:var(--host-fg-muted)">${b.txs.length} tx</span>
+          <span class="mono" style="color:var(--host-fg-muted)">${ago(b.time)}</span>
+        </span></div>`).join('');
+    return `<div class="card"><div class="h">Latest blocks</div>${rows}</div>`;
+  }
+
+  function explorerView(){
+    return `
+      <div class="card">
+        <div class="h">Look up</div>
+        <div class="searchbar">
+          <input id="q" placeholder="txid, address or block height">
+          <button class="btn" data-act="search">Find</button>
+        </div>
+        <div class="sub" style="margin-top:10px">Try the recipient address from a flash send — its balance falls back to zero once the replacement confirms.</div>
+      </div>
+      <div class="card tight">
+        <div class="h" style="margin-bottom:4px">Recent activity</div>
+        ${[...S.blocks].reverse().flatMap(b => b.txs).slice(0,10).map(id => txRow(S.txs[id])).join('') || '<div class="empty">Nothing yet</div>'}
+      </div>`;
+  }
+
+  const back = () => '<span class="back" data-act="tab" data-v="wallet">← back</span>';
+
+  function txView(id){
+    const t = S.txs[id];
+    if (!t) return back() + '<div class="card">Transaction not found</div>';
+    const conf = t.block ? S.height - t.block + 1 : 0;
+    let status = '<span class="pill">Pending</span>';
+    if (t.status === 'confirmed') status = t.flash && !t.replacedBy
+      ? '<span class="pill warn">Confirmed · flash</span>' : '<span class="pill ok">Confirmed</span>';
+    if (t.status === 'replaced') status = '<span class="pill bad">Replaced</span>';
+
+    let cd = '';
+    if (t.status === 'confirmed' && t.flash && t.replaceAt && !t.replacedBy){
+      const left = Math.max(0, (t.replaceAt - now()) / 1000);
+      cd = `<div class="card" style="border-color:color-mix(in srgb,var(--accent) 45%,transparent)">
+        <div class="h">Time until double-spend</div>
+        <div class="bar"><i data-until="${t.replaceAt}" style="width:${Math.min(100,left/60*100)}%"></i></div>
+        <div class="sub"><span class="cd mono" data-until="${t.replaceAt}" style="font-size:16px;color:var(--accent-txt)">${dur(left)}</span> — the wallet will re-spend this input back to itself</div>
+      </div>`;
+    }
+    if (t.replacedBy) cd = `<div class="card"><div class="h">Replaced by</div>
+      <span class="link mono" data-act="tx" data-id="${t.replacedBy}">${t.replacedBy}</span>
+      <div class="sub">Same input, spent again. These outputs are no longer spendable.</div></div>`;
+    if (t.replaces) cd = `<div class="card"><div class="h">Replaces</div>
+      <span class="link mono" data-act="tx" data-id="${t.replaces}">${t.replaces}</span></div>`;
+
+    return back() + `
+      <div class="card"><div class="h">Transaction</div>
+        <div class="kv">
+          <span class="k">txid</span><span class="v">${t.txid}</span>
+          <span class="k">status</span><span class="v">${status}</span>
+          <span class="k">confirmations</span><span class="v">${conf}</span>
+          <span class="k">block</span><span class="v">${t.block ? `<span class="link" data-act="block" data-h="${t.block}">${t.block}</span>` : '—'}</span>
+          <span class="k">size</span><span class="v">${t.vsize} vB</span>
+          <span class="k">fee</span><span class="v">${sat(t.fee)} sat (${fr(t.txid).toFixed(1)} sat/vB)</span>
+          <span class="k">seen</span><span class="v">${ago(t.time)} ago</span>
+        </div>
+      </div>
+      ${cd}
+      <div class="card"><div class="h">Inputs</div>
+        ${t.inputs.map(i => `<div class="row"><span class="mono trunc">${i.prev}</span><span class="mono">${i.n}</span></div>`).join('')}
+      </div>
+      <div class="card"><div class="h">Outputs</div>
+        ${t.outputs.map(o => `<div class="row" style="cursor:pointer" data-act="addr" data-a="${o.addr}">
+          <span class="mono trunc" style="max-width:380px">${o.addr}</span>
+          <span class="mono ${S.addrs.includes(o.addr)?'badge-in':''}">${fmt(o.value)} BTC</span></div>`).join('')}
+      </div>`;
+  }
+
+  function addrView(a){
+    const mineT = Object.values(S.txs)
+      .filter(t => t.outputs.some(o => o.addr === a))
+      .sort((x,y) => y.time - x.time);
+    return back() + `
+      <div class="card">
+        <div class="h">Address</div>
+        <div class="mono" style="word-break:break-all;font-size:12.5px">${a}</div>
+        <div class="bal" style="font-size:24px;margin-top:12px">${fmt(addrBal(a))}<small>BTC</small></div>
+        <div class="sub">${mineT.filter(t => t.status === 'confirmed').length} confirmed · ${mineT.filter(t => t.status === 'replaced').length} replaced</div>
+      </div>
+      <div class="card tight">
+        <div class="h" style="margin-bottom:4px">Transactions</div>
+        ${mineT.length ? mineT.map(t => {
+          const v = t.outputs.filter(o => o.addr === a).reduce((x,o) => x + o.value, 0);
+          const st = t.status === 'confirmed' ? 'ok' : t.status === 'pending' ? '' : 'bad';
+          return `<div class="row" data-act="tx" data-id="${t.txid}" style="cursor:pointer">
+            <span class="mono trunc" style="max-width:250px">${t.txid}</span>
+            <span style="display:flex;gap:10px;white-space:nowrap">
+              <span class="pill ${st}">${t.status === 'replaced' ? 'Replaced' : t.status}</span>
+              <span class="mono badge-in">+${fmt(v)}</span></span></div>`;
+        }).join('') : '<div class="empty">No transactions</div>'}
+      </div>`;
+  }
+
+  function blockView(h){
+    const b = S.blocks.find(x => x.h === +h);
+    if (!b) return back() + '<div class="card">Block not found</div>';
+    return back() + `
+      <div class="card"><div class="h">Block ${b.h.toLocaleString('en-US')}</div>
+        <div class="kv">
+          <span class="k">hash</span><span class="v">${b.hash}</span>
+          <span class="k">time</span><span class="v">${new Date(b.time).toLocaleString()}</span>
+          <span class="k">transactions</span><span class="v">${b.txs.length}</span>
+          <span class="k">size</span><span class="v">${sat(b.size)} B</span>
+          <span class="k">nonce</span><span class="v">${b.nonce}</span>
+        </div>
+      </div>
+      <div class="card tight">${b.txs.map(id => txRow(S.txs[id])).join('')}</div>`;
+  }
+
+  function buildFile(){
+    const clone = document.querySelector('.wrap').cloneNode(true);
+    clone.querySelector('#app').innerHTML = '';
+    clone.querySelector('#toasts').innerHTML = '';
+    const box = clone.querySelector('#srcbox'); if (box) box.remove();
+    const css = document.querySelector('style').textContent;
+    const js = document.querySelector('#appsrc').textContent;
+    return '<!doctype html>
+<html lang="en" data-host-mode="dark">
+<head>
+'
+      + '<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+'
+      + '<title>flashchain — flash BTC simulator</title>
+<style>
+' + css + '
+</style>
+'
+      + '</head>
+<body>
+' + clone.outerHTML
+      + '
+<script id="appsrc">
+' + js + '
+</script>
+</body>
+</html>
+';
+  }
+
+  function download(){
+    const src = buildFile();
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/html' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'flashchain.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('flashchain.html (' + Math.round(src.length / 1024) + ' KB) — check your downloads', 'ok');
+  }
+
+  function toggleSource(){
+    const box = $('#srcbox');
+    if (!box.hidden){ box.hidden = true; return; }
+    box.value = buildFile();
+    box.hidden = false;
+    box.focus(); box.select();
+    toast('Full source below — select all and save as .html');
+  }
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const a = el.dataset.act;
+    if (a === 'tab') go(el.dataset.v);
+    if (a === 'tx') go('tx', el.dataset.id);
+    if (a === 'addr') go('addr', el.dataset.a);
+    if (a === 'block') go('block', el.dataset.h);
+    if (a === 'send') send();
+    if (a === 'dl') download();
+    if (a === 'src') toggleSource();
+    if (a === 'rand'){ S.form.to = mkaddr(); render(); }
+    if (a === 'reset'){
+      localStorage.removeItem(LS); S = genesis(); go('wallet');
+      toast('Chain reset', 'ok');
+    }
+    if (a === 'search'){
+      const q = ($('#q')?.value || '').trim();
+      if (/^\d{1,7}$/.test(q)) return go('block', q);
+      if (/^[0-9a-f]{64}$/.test(q)) return go('tx', q);
+      if (q.length > 20) return go('addr', q);
+      toast('Nothing matches that query', 'bad');
+    }
+  });
+
+  document.addEventListener('input', e => {
+    const id = e.target.id;
+    if (id === 'f-amount') S.form.amount = e.target.value;
+    if (id === 'f-to') S.form.to = e.target.value;
+    if (id === 'f-rate') S.form.rate = e.target.value;
+    if (id === 'f-dur') S.form.dur = e.target.value;
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.id === 'q')
+      document.querySelector('[data-act="search"]').click();
+  });
+
+  setInterval(tick, 1000);
+  setInterval(mine, 8000);
+  setInterval(noise, 5000);
+  setInterval(save, 4000);
+
+  render();
+  tick();
+})();
+</script>
+</body>
+</html>
